@@ -60,12 +60,12 @@ Si algún campo no está presente en el comprobante, usa null para strings y 0 p
 Aplica las reglas de matemática fiscal argentina: Neto + IVAs + Percepciones + No Gravado = Total.`;
 
 export const GEMINI_MODELS = [
-    { id: 'gemini-3-flash-preview', label: 'Gemini 3 Flash (Más actual y potente)' },
-    { id: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash (Rápido y Moderno)' },
-    { id: 'gemini-1.5-flash', label: 'Gemini 1.5 Flash (Estable)' },
+    { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (Recomendado - Estable)' },
+    { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro (Máxima capacidad)' },
+    { id: 'gemini-3-flash-preview', label: 'Gemini 3 Flash Preview (Experimental)' },
 ];
 
-export async function analizarComprobante(apiKey, fileBase64, mimeType, modelId = 'gemini-3-flash-preview') {
+export async function analizarComprobante(apiKey, fileBase64, mimeType, modelId = 'gemini-2.5-flash') {
     if (!apiKey || !apiKey.trim()) {
         throw new Error('API Key de Gemini no configurada. Ingresala en Configuración.');
     }
@@ -78,7 +78,8 @@ export async function analizarComprobante(apiKey, fileBase64, mimeType, modelId 
         generationConfig: {
             temperature: 0.1,
             topP: 0.8,
-            maxOutputTokens: 2048,
+            maxOutputTokens: 8192,
+            responseMimeType: 'application/json',
         },
     });
 
@@ -89,23 +90,24 @@ export async function analizarComprobante(apiKey, fileBase64, mimeType, modelId 
         },
     };
 
-    const prompt = 'Analiza este comprobante fiscal argentino y extrae todos los datos según las instrucciones del sistema. Responde solo con el JSON válido.';
+    const prompt = 'Analiza este comprobante fiscal argentino y extrae todos los datos según las instrucciones del sistema.';
 
     const result = await model.generateContent([prompt, imagePart]);
     const response = await result.response;
     const text = response.text();
 
-    // Clean up any markdown wrapping if model adds it
     const cleanJson = text
         .replace(/```json\n?/gi, '')
         .replace(/```\n?/g, '')
+        .replace(/\/\/[^\n]*/g, '')   // strip // comments
+        .replace(/\/\*[\s\S]*?\*\//g, '') // strip /* */ comments
         .trim();
 
     try {
         const parsed = JSON.parse(cleanJson);
         return parsed;
     } catch (e) {
-        throw new Error(`Error al parsear respuesta de IA: ${e.message}. Respuesta: ${cleanJson.substring(0, 200)}`);
+        throw new Error(`Error al parsear respuesta de IA: ${e.message}. Respuesta: ${cleanJson.substring(0, 500)}`);
     }
 }
 
